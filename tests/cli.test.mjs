@@ -1,5 +1,5 @@
 /**
- * dsh-terms CLI 协议测试：真根/父节点规则、笔记、状态、插入父节点、删除、JSON 输出与跨进程锁。
+ * dsh-termstree CLI 协议测试：真根/父节点规则、笔记、状态、插入父节点、删除、JSON 输出与跨进程锁。
  */
 
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-const CLI = fileURLToPath(new URL('../bin/dsh-terms.mjs', import.meta.url))
+const CLI = fileURLToPath(new URL('../bin/dsh-termstree.mjs', import.meta.url))
 
 async function workspace() {
   return mkdtemp(join(tmpdir(), 'dsh-terms-cli-test-'))
@@ -60,7 +60,7 @@ test('cli：帮助、版本、未知命令与用法错误退出码', async () =>
   const cwd = await workspace()
   const help = run(cwd, ['--help'])
   assert.equal(help.code, 0)
-  assert.match(help.stdout, /dsh-terms .* — 术语树命令行/)
+  assert.match(help.stdout, /dsh-termstree .* — dsh-TermsTree 命令行/)
   assert.match(help.stdout, /insert-parent/)
   const version = run(cwd, ['--version'])
   assert.equal(version.code, 0)

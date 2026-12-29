@@ -200,7 +200,7 @@ test('client.js 是与 src/client 同步的构建产物（含拆分模块）', (
   assert.equal(result.status, 0, result.stderr || result.stdout)
   const bundle = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
   assert.match(bundle, /自动生成产物，请勿直接修改本文件/)
-  assert.match(bundle, /window\.__ModuleLoader__\.load\(\{\s*id: 'dsh-terms'/)
+  assert.match(bundle, /window\.__ModuleLoader__\.load\(\{\s*id: 'dsh-termstree'/)
   for (const id of [
     'index.cjs',
     'runtime/terms.cjs',

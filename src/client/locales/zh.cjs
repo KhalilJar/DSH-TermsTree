@@ -1,8 +1,8 @@
 'use strict'
 
 module.exports = {
-  'meta.title': '术语树',
-  'meta.description': '把回复里不懂的新名词收成工作区里的知识树：术语是键，你的理解是值。',
+  'meta.title': 'dsh-TermsTree',
+  'meta.description': 'dsh-TermsTree：把回复里不懂的新名词收成工作区里的知识树，术语是键，你的理解是值。',
   'tab.title': '术语树',
   'guide.desc': '把回复里的新名词收成一颗知识树',
   'action.label': '收词',

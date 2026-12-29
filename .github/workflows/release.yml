@@ -74,6 +74,6 @@ jobs:
           else
             gh release create "${GITHUB_REF_NAME}" "${tarball}" \
               --verify-tag \
-              --title "dsh-terms ${GITHUB_REF_NAME}" \
+              --title "dsh-TermsTree ${GITHUB_REF_NAME}" \
               --generate-notes
           fi

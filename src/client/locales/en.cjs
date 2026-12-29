@@ -1,8 +1,8 @@
 'use strict'
 
 module.exports = {
-  'meta.title': 'Term tree',
-  'meta.description': 'Turn unfamiliar terms from replies into a knowledge tree inside each workspace: the term is the key, your own explanation is the value.',
+  'meta.title': 'dsh-TermsTree',
+  'meta.description': 'dsh-TermsTree turns unfamiliar terms from replies into a knowledge tree inside each workspace: the term is the key, your own explanation is the value.',
   'tab.title': 'Terms',
   'guide.desc': 'Collect unfamiliar terms into your own knowledge tree',
   'action.label': 'Collect',

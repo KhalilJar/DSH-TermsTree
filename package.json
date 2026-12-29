@@ -1,17 +1,16 @@
 {
-  "name": "dsh-terms",
+  "name": "dsh-termstree",
   "version": "1.1.0",
-  "private": true,
   "type": "module",
-  "description": "术语树：把回复里不懂的新名词收成工作区里的知识树（术语=键，我的理解=值）。",
+  "description": "dsh-TermsTree：把回复里不懂的新名词收成工作区里的知识树（术语=键，我的理解=值）。",
   "repository": {
-  "type": "git",
-  "url": "git+https://github.com/KhalilJar/dsh-TermsTree.git"
-},
-"homepage": "https://github.com/KhalilJar/dsh-TermsTree#readme",
-"bugs": {
-  "url": "https://github.com/KhalilJar/dsh-TermsTree/issues"
-},
+    "type": "git",
+    "url": "git+https://github.com/KhalilJar/dsh-TermsTree.git"
+  },
+  "homepage": "https://github.com/KhalilJar/dsh-TermsTree#readme",
+  "bugs": {
+    "url": "https://github.com/KhalilJar/dsh-TermsTree/issues"
+  },
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -35,12 +34,13 @@
     "README.md"
   ],
   "bin": {
+    "dsh-termstree": "bin/dsh-termstree.mjs",
     "dsh-terms": "bin/dsh-termstree.mjs"
   },
   "scripts": {
     "build:client": "node tools/build-client.mjs",
     "check:client": "node tools/build-client.mjs --check",
-    "terms": "node bin/dsh-terms.mjs",
+    "terms": "node bin/dsh-termstree.mjs",
     "pretest": "node tools/build-client.mjs",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build-client.mjs"

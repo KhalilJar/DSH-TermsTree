@@ -1,6 +1,6 @@
 {
-  "meta.title": "Term tree",
-  "meta.description": "Turn unfamiliar terms from replies into a knowledge tree inside each workspace: the term is the key, your own explanation is the value.",
+  "meta.title": "dsh-TermsTree",
+  "meta.description": "dsh-TermsTree turns unfamiliar terms from replies into a knowledge tree inside each workspace: the term is the key, your own explanation is the value.",
   "tab.title": "Terms",
   "action.label": "Collect",
   "action.title": "Collect the new terms in this reply into the term tree",

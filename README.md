@@ -1,4 +1,4 @@
-# dsh-terms · 术语树
+# dsh-TermsTree · 术语树
 
 把回复里看不懂的新名词，收成**按工作区保存**的知识树：术语是键，你自己的理解是值。
 
@@ -114,9 +114,13 @@ Client 通过 `ctx.locale.register('dsh-terms', { zh: ZH, en: EN })` 注册词�
 
 ## 安装
 
-### 使用者：安装 GitHub Releases 里的成品包
+### 使用者：从 npm 安装（推荐）
 
-源码仓库只保存源码、测试和构建脚本，不保存运行时生成物 `client.js`。正式发布时由 GitHub Actions 从源码构建、测试并打包，把 `dsh-terms-<版本>.tgz` 附加到仓库的 **Releases**。下载该压缩包后，在 DSH 中安装这个 `.tgz` 并启用插件即可。
+正式 npm 包名是 **`dsh-termstree`**（全小写）。在 DSH 的插件管理页面添加插件时填写 `dsh-termstree`，或固定版本 `dsh-termstree@1.1.0`，安装后启用即可。安装包已经包含构建好的 `client.js`，使用者不需要自己构建。
+
+### 备用：安装 GitHub Releases 里的成品包
+
+源码仓库只保存源码、测试和构建脚本，不保存运行时生成物 `client.js`。正式发布时由 GitHub Actions 从源码构建、测试并打包，把 `dsh-termstree-<版本>.tgz` 附加到仓库的 **Releases**。从 [npm](https://www.npmjs.com/package/dsh-termstree) 或 **Releases** 任选一个来源安装即可，不要同时安装两种来源的同一插件。
 
 ### 开发者：从源码构建后本地安装
 
@@ -138,9 +142,9 @@ plugin_manager install_bundle → target: "<本仓库根目录>"   # 解析到�
 
 ## 接口
 
-### 命令行 `dsh-terms`（与网页共用同一份 `terms.json`）
+### 命令行 `dsh-termstree`（与网页共用同一份 `terms.json`）
 
-仓库自带零第三方依赖的 Node CLI：`bin/dsh-terms.mjs`（`package.json` 的 `bin.dsh-terms`）。源码检出后可直接运行：
+仓库自带零第三方依赖的 Node CLI：`bin/dsh-termstree.mjs`（`package.json` 的 `bin.dsh-termstree`，并保留 `bin.dsh-terms` 兼容别名）。源码检出后可直接运行：
 
 ```powershell
 npm run terms -- --help
@@ -227,7 +231,7 @@ npm test                 # 先由 pretest 重新构建 client.js，再跑全部 
 ## 发布（GitHub Actions）
 
 - **CI**：`.github/workflows/ci.yml` 在推送到 `main`、Pull Request 或手动触发时，用 Node.js 22 从源码构建 `client.js`，运行 `check:client` 和全部测试。
-- **Release**：`.github/workflows/release.yml` 在推送 `v*` 标签时运行。它先校验标签与 `package.json` 的 `version` 一致（例如版本 `1.0.1` 对应标签 `v1.0.1`），再构建 `client.js`、运行测试、执行 `npm pack`，核对压缩包里的 `package/client.js` 与刚构建的产物哈希一致，最后用工作流自带的 `GITHUB_TOKEN` 创建 GitHub Release 并附加 `dsh-terms-<版本>.tgz`。
+- **Release**：`.github/workflows/release.yml` 在推送 `v*` 标签时运行。它先校验标签与 `package.json` 的 `version` 一致（例如版本 `1.1.0` 对应标签 `v1.1.0`），再构建 `client.js`、运行测试、执行 `npm pack`，核对压缩包里的 `package/client.js` 与刚构建的产物哈希一致，最后用工作流自带的 `GITHUB_TOKEN` 创建 GitHub Release 并附加 `dsh-termstree-<版本>.tgz`。
 - **发版步骤**：把 `package.json` 的 `version` 改成 `X.Y.Z` 并提交 → `git tag vX.Y.Z` → `git push origin main vX.Y.Z`。构建产物只出现在 Actions 运行产物与 Releases 附件里，不提交到 Git 仓库；工作流失败时不会创建 Release。
 
 ## 客户端源码结构
@@ -235,10 +239,10 @@ npm test                 # 先由 pretest 重新构建 client.js，再跑全部 
 宿主只加载插件 `package.json` 的单个 `"./client"` 脚本，因此客户端采用「**源码多模块 + 零依赖构建器合成单文件**」：
 
 - **可维护源码**：`src/client/` 下共 **48 个 CommonJS 文件（`.cjs`）**，其中 `locales/` 的 2 个是中英文运行期词典；每个源码文件职责集中并各自 `module.exports`。
-- **构建器**：`tools/build-client.mjs`，无第三方依赖，仅用 Node 内置模块；递归收集 `src/client/**/*.cjs`，用 Node 的 `vm` 做语法校验、静态检查相对 `require` 与 `react` 外部依赖，再生成根目录 `client.js`（带 `window.__ModuleLoader__.load({ id: 'dsh-terms', factory })` 包装与轻量模块运行时）。
+- **构建器**：`tools/build-client.mjs`，无第三方依赖，仅用 Node 内置模块；递归收集 `src/client/**/*.cjs`，用 Node 的 `vm` 做语法校验、静态检查相对 `require` 与 `react` 外部依赖，再生成根目录 `client.js`（带 `window.__ModuleLoader__.load({ id: 'dsh-termstree', factory })` 包装与轻量模块运行时）。
 - **生成物**：根目录 `client.js`，**自动生成、请勿手改**（当前约 27.5 万字节 / 48 modules；精确值以 `npm run build:client` 输出为准），手工改动会在下次构建时被覆盖。它只存在于本地开发工作区、CI 构建环境以及 Release 压缩包中，**不纳入 Git 版本控制**；安装/发布仍只依赖这个单文件，DSH 不需要认识 `src/`。
 - **Host 端**：`index.js` 保持单文件，负责 `terms.json` 读取、规整、原子写与回环 HTTP 接口；模块化只发生在客户端源码。
-- **命令行**：`bin/dsh-terms.mjs` 零第三方依赖，直接复用 Host 的读/写/锁与 `src/client/domain/*.cjs` 纯规则；`package.json` 的 `files` 同时发布 `bin` 与 `src/client/domain/*.cjs`，`tests/cli.test.mjs` 覆盖其协议。
+- **命令行**：`bin/dsh-termstree.mjs` 零第三方依赖，直接复用 Host 的读/写/锁与 `src/client/domain/*.cjs` 纯规则；`package.json` 的 `files` 同时发布 `bin` 与 `src/client/domain/*.cjs`，`tests/cli.test.mjs` 覆盖其协议。
 - **已移除旧文件**：根级（`src/client/` 下）旧 `store.cjs`、`api.cjs` 已删除，不要引用或恢复；现行 store 在 `state/store.cjs`，传输/仓储在 `data/`。
 - **依赖方向**：`domain/` 是纯业务规则；`data/` 只负责传输与仓储（`httpTransport.cjs` 是唯一业务 `fetch`；`beacon.cjs` 是独立诊断例外）；`state/` 含纯 reducer、编排执行器 store，以及尚未接入生产的参考生命周期模型；`host/` 负责宿主服务探测与异常收敛；`components/` 以展示组件为主，`TermsPanel` 是唯一大型工作台容器；`CollectAction`/`SelectionCollect` 是受限的宿主动作桥；`session.cjs`/`selection.cjs` 是仍与宿主和 store 有耦合的兼容薄门面。客户端分层规则以 `src/client/` 源码与 `tests/client-architecture.test.mjs` 为准。
 

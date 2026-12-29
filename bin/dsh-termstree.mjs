@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dsh-terms CLI · 给 Agent / 终端用的术语树写入协议
+ * dsh-termstree CLI · 给 Agent / 终端用的术语树写入协议
  *
  * 数据真源仍是 <workspace>/.dsh/terms/terms.json；本程序与 Host HTTP 写入共用
  * <terms.json>.lock 文件锁，所有读-改-写都在锁内完成，rev 递增且不会互相覆盖。
@@ -136,9 +136,9 @@ function parseCli(argv) {
   return { options, positionals }
 }
 
-const HELP = `dsh-terms ${pkg.version} — 术语树命令行（数据真源：<工作区>/.dsh/terms/terms.json）
+const HELP = `dsh-termstree ${pkg.version} — dsh-TermsTree 命令行（数据真源：<工作区>/.dsh/terms/terms.json）
 
-用法: dsh-terms [-C <工作区>] [--json] <命令> [参数...]
+用法: dsh-termstree [-C <工作区>] [--json] <命令> [参数...]
 
 查询
   status                         工作区、文件位置、rev、术语数量与三态统计
@@ -159,43 +159,43 @@ const HELP = `dsh-terms ${pkg.version} — 术语树命令行（数据真源：<
 全局选项
   -C, --cwd <目录>               指定工作区根目录（不向上查找）；默认从当前目录向上找 .dsh/terms 或 .git
   -j, --json                     机器可读输出：stdout 只有单个 JSON 对象（失败也如此）
-  -h, --help                     查看帮助（可跟命令名：dsh-terms help add）
+  -h, --help                     查看帮助（可跟命令名：dsh-termstree help add）
   -V, --version                  打印版本
 
 退出码: 0 成功 · 2 用法错误 · 3 找不到/名字不唯一 · 4 锁超时 · 5 业务校验拒绝 · 1 其它错误
 示例:
-  dsh-terms -C D:\\workspace status --json
-  dsh-terms add 数据库                       # 空树：第一个术语成为根
-  dsh-terms add 索引 --parent 数据库 --note "帮数据库更快找数据的结构"
-  dsh-terms insert-parent 索引 "B+树"        # 把「B+树」插到 索引 与它的原父节点之间
-  dsh-terms note 索引 --stdin < note.txt
-  dsh-terms mark 索引 known
+  dsh-termstree -C D:\\workspace status --json
+  dsh-termstree add 数据库                       # 空树：第一个术语成为根
+  dsh-termstree add 索引 --parent 数据库 --note "帮数据库更快找数据的结构"
+  dsh-termstree insert-parent 索引 "B+树"        # 把「B+树」插到 索引 与它的原父节点之间
+  dsh-termstree note 索引 --stdin < note.txt
+  dsh-termstree mark 索引 known
 `
 
 const COMMAND_HELP = {
-  add: `用法: dsh-terms add <术语...> [--parent <id|术语名>] [--note <理解>] [--status <draft|learning|known>]
+  add: `用法: dsh-termstree add <术语...> [--parent <id|术语名>] [--note <理解>] [--status <draft|learning|known>]
 
 · <术语...> 可一次给多个（每个参数一个术语，或在一个参数里用逗号/顿号分隔）。
 · 空树：第一批新增的第一个术语成为真实根（parentId=null），其余同批术语挂在它下面。
 · 非空树：必须用 --parent 明确指定现存术语（id 或名称/别名），遗漏报 TERMS_PARENT_REQUIRED。
 · 同名（忽略大小写）已存在时不新建、不改动原术语，结果放在 existing 里；本命令只创建不更新笔记。
 · --note / --status 只应用到本次新建的术语。`,
-  note: `用法: dsh-terms note <id|术语名> [文本...] [--stdin | --file <路径> | --clear] [--known]
+  note: `用法: dsh-termstree note <id|术语名> [文本...] [--stdin | --file <路径> | --clear] [--known]
 
 · 文本来源四选一：位置参数（用空格连接）、--stdin、--file、--clear（清空）。
 · --stdin / --file 会去掉末尾换行，CRLF 归一为 LF；正文最长 4000 字符。
 · 普通保存时，草稿且笔记非空 -> learning；--known 把状态同时设为 known。`,
-  mark: `用法: dsh-terms mark <id|术语名> <draft|learning|known>`,
-  'insert-parent': `用法: dsh-terms insert-parent <子节点id|术语名> <新术语> [--note <理解>] [--status <状态>]
+  mark: `用法: dsh-termstree mark <id|术语名> <draft|learning|known>`,
+  'insert-parent': `用法: dsh-termstree insert-parent <子节点id|术语名> <新术语> [--note <理解>] [--status <状态>]
 
 新术语接管子节点原来的位置：子节点改挂到新术语下，原父节点（或空）成为新术语的父节点。`,
-  remove: `用法: dsh-terms remove <id|术语名> --yes
+  remove: `用法: dsh-termstree remove <id|术语名> --yes
 
 只删除目标节点；它的直接子概念改挂到它的父节点（目标原本是根时，子概念成为新的根级节点）。必须显式给 --yes。`,
-  list: `用法: dsh-terms list [--json]
+  list: `用法: dsh-termstree list [--json]
 --json 返回整棵文档（version/rev/updatedAt/terms）。`,
-  show: `用法: dsh-terms show <id|术语名> [--json]`,
-  status: `用法: dsh-terms status [--json]`,
+  show: `用法: dsh-termstree show <id|术语名> [--json]`,
+  status: `用法: dsh-termstree status [--json]`,
 }
 
 function printJson(value) {
@@ -472,7 +472,7 @@ function termSummary(term) {
 }
 
 async function cmdShow(cwd, args, options) {
-  if (args.length !== 1) throw usage('用法: dsh-terms show <id|术语名>')
+  if (args.length !== 1) throw usage('用法: dsh-termstree show <id|术语名>')
   const { file, doc } = await readDoc(cwd)
   const term = resolveTerm(doc.terms, args[0])
   const children = childrenOf(doc.terms, term.id).map((child) => ({ id: child.id, term: child.term, status: child.status }))
@@ -521,7 +521,7 @@ function emitWriteResult(command, cwd, options, payload) {
 }
 
 async function cmdAdd(cwd, args, options) {
-  if (args.length === 0) throw usage('用法: dsh-terms add <术语...> [--parent <id|术语名>]')
+  if (args.length === 0) throw usage('用法: dsh-termstree add <术语...> [--parent <id|术语名>]')
   const note = options.note === undefined ? undefined : validateNote(options.note)
   const status = options.status === undefined ? undefined : validateStatus(options.status)
   const manualText = args.join('\n')
@@ -576,7 +576,7 @@ async function cmdAdd(cwd, args, options) {
 }
 
 async function cmdNote(cwd, args, options) {
-  if (args.length === 0) throw usage('用法: dsh-terms note <id|术语名> [文本...] [--stdin | --file <路径> | --clear] [--known]')
+  if (args.length === 0) throw usage('用法: dsh-termstree note <id|术语名> [文本...] [--stdin | --file <路径> | --clear] [--known]')
   const [query, ...rest] = args
   const note = validateNote(await readNoteSource(rest, options))
   const result = await withWorkspaceLock(cwd, async () => {
@@ -593,7 +593,7 @@ async function cmdNote(cwd, args, options) {
 }
 
 async function cmdMark(cwd, args, options) {
-  if (args.length !== 2) throw usage('用法: dsh-terms mark <id|术语名> <draft|learning|known>')
+  if (args.length !== 2) throw usage('用法: dsh-termstree mark <id|术语名> <draft|learning|known>')
   const [query, rawStatus] = args
   const status = validateStatus(rawStatus)
   const result = await withWorkspaceLock(cwd, async () => {
@@ -610,7 +610,7 @@ async function cmdMark(cwd, args, options) {
 }
 
 async function cmdInsertParent(cwd, args, options) {
-  if (args.length < 2) throw usage('用法: dsh-terms insert-parent <子节点id|术语名> <新术语> [--note <理解>] [--status <状态>]')
+  if (args.length < 2) throw usage('用法: dsh-termstree insert-parent <子节点id|术语名> <新术语> [--note <理解>] [--status <状态>]')
   const [query, ...rest] = args
   const newTermName = normalizeTermText(rest.join(' '))
   if (newTermName === '') throw usage('新术语不能为空')
@@ -648,7 +648,7 @@ async function cmdInsertParent(cwd, args, options) {
 }
 
 async function cmdRemove(cwd, args, options) {
-  if (args.length !== 1) throw usage('用法: dsh-terms remove <id|术语名> --yes')
+  if (args.length !== 1) throw usage('用法: dsh-termstree remove <id|术语名> --yes')
   if (!options.yes) {
     throw new CliError('TERMS_CONFIRM_REQUIRED', '删除节点不可撤销（直接子概念会改挂到它的父节点）；请显式加 --yes。', 2)
   }
@@ -701,7 +701,7 @@ async function main() {
     return
   }
   const known = new Set(['status', 'list', 'show', 'add', 'note', 'mark', 'insert-parent', 'remove'])
-  if (!known.has(command)) throw new CliError('TERMS_USAGE', `未知命令：${positionals[0]}。运行 dsh-terms --help 查看命令。`, 2)
+  if (!known.has(command)) throw new CliError('TERMS_USAGE', `未知命令：${positionals[0]}。运行 dsh-termstree --help 查看命令。`, 2)
   if (command === 'status') {
     if (args.length > 0) throw usage('status 不接受位置参数')
     return cmdStatus(await resolveWorkspace(options), options)
@@ -732,6 +732,6 @@ main().catch((error) => {
   const exitCode = Number.isInteger(error?.exitCode) ? error.exitCode : EXIT_CODES.get(code) ?? 1
   const payload = { ok: false, error: { code, message: String(error?.message ?? error) } }
   if (jsonMode) printJson(payload)
-  else process.stderr.write(`dsh-terms: [${code}] ${payload.error.message}\n`)
+  else process.stderr.write(`dsh-termstree: [${code}] ${payload.error.message}\n`)
   process.exitCode = exitCode
 })
