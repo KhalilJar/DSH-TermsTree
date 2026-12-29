@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * dsh-terms Client 打包器（零依赖）。
+ * dsh-termstree Client 打包器（零依赖）。
  *
  * DSH 的 Web 客户端只加载插件 package.json 里 "./client" 指向的单个脚本，
  * 并且要求它调用 window.__ModuleLoader__.load({ id, factory })。因此源码按职责拆在
@@ -64,7 +64,7 @@ for (const id of ids) {
 }
 
 const banner = `/**
- * dsh-terms Client 端 —— 自动生成产物，请勿直接修改本文件。
+ * dsh-termstree Client 端 —— 自动生成产物，请勿直接修改本文件。
  * 源码在 src/client/（每个文件一个职责）；改完运行 npm run build:client 重新生成。
  * 构建脚本：tools/build-client.mjs；校验是否最新：npm run check:client。
  *
@@ -77,7 +77,7 @@ const banner = `/**
  */
 
 window.__ModuleLoader__.load({
-  id: 'dsh-terms',
+  id: 'dsh-termstree',
   factory(require) {
     'use strict'
     const __react = require('react')
@@ -109,13 +109,13 @@ const runtime = `    }
       const cached = __cache[id]
       if (cached) return cached.exports
       const definition = __modules[id]
-      if (!definition) throw new Error('dsh-terms client: unknown module "' + id + '"')
+      if (!definition) throw new Error('dsh-termstree client: unknown module "' + id + '"')
       const module = { exports: {} }
       __cache[id] = module
       const localRequire = (request) => {
         if (request === 'react') return __react
         if (typeof request !== 'string' || request.charAt(0) !== '.') {
-          throw new Error('dsh-terms client: external "' + request + '" is not provided')
+          throw new Error('dsh-termstree client: external "' + request + '" is not provided')
         }
         return __load(__resolve(id, request))
       }
