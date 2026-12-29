@@ -203,14 +203,15 @@ test('domain/collection：统一收词把待选词与手动输入一起挂到明
 
 test('domain/collection：已有术语只合并非空 messageId 的来源，重复来源不追加且最多保留最近 20 条', () => {
   const many = Array.from({ length: 20 }, (_, i) => ({ sessionId: 's', messageId: `m${i}`, turn: '1', quote: i === 19 ? '' : `q${i}` }))
-  const existing = { id: 't1', term: '索引', parentId: 'root', aliases: [], note: '', status: 'learning', sources: many, createdAt: 'c', updatedAt: 'u' }
+  // 已存在的唯一术语是真实根（新规则：树非空时 parentId 必须指向现存术语，旧虚拟根不再存在）
+  const existing = { id: 't1', term: '索引', parentId: null, aliases: [], note: '', status: 'learning', sources: many, createdAt: 'c', updatedAt: 'u' }
   const nextId = () => 'unused'
   const duplicate = collection.planCollection({
     terms: [existing],
     staged: [],
     manualText: '索引',
     pending: { sessionId: 's', messageId: 'm19', turn: '1' },
-    parentId: 'root',
+    parentId: 't1',
     stamp: STAMP,
     nextId,
   })
@@ -225,7 +226,7 @@ test('domain/collection：已有术语只合并非空 messageId 的来源，重�
     staged: [],
     manualText: '索引',
     pending: { sessionId: 's', messageId: 'new', turn: '9' },
-    parentId: 'root',
+    parentId: 't1',
     stamp: STAMP,
     nextId,
   })
@@ -240,7 +241,7 @@ test('domain/collection：已有术语只合并非空 messageId 的来源，重�
     staged: [],
     manualText: '索引',
     pending: { sessionId: 's', messageId: '', turn: '' },
-    parentId: 'root',
+    parentId: 't1',
     stamp: STAMP,
     nextId,
   })

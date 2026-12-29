@@ -2,7 +2,7 @@
 
 /* ─────────── 诊断信标（排查客户端加载/渲染问题用，可随时删） ─────────── */
 const BEACON = '/api/dsh-terms/beacon'
-const BUILD = 'v9-atelier'
+const BUILD = 'v11-root'
 if (typeof window !== 'undefined') beacon('module.load')
 function beacon(label, data) {
   try {

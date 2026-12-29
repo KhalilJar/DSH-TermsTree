@@ -6,7 +6,7 @@ const { BUILD, beacon } = require('../beacon.cjs')
 const { store } = require('../runtime/terms.cjs')
 const { DESIGN_CSS } = require('../design.cjs')
 const { fmt } = require('../utils.cjs')
-const { removeTerm, ROOT_ID } = require('../domain/tree.cjs')
+const { removeTerm } = require('../domain/tree.cjs')
 const { pendingSelectionText } = require('../selection.cjs')
 const {
   useWorkspaceRoot,
@@ -128,7 +128,7 @@ function TermsPanel(props) {
   const selected = doc && doc.selectedId ? doc.terms.find((term) => term.id === doc.selectedId) : null
   const focusTerm = doc && doc.focusId ? doc.terms.find((term) => term.id === doc.focusId) : null
 
-  // 新点了某条回复的「收词」时自动展开一次收词浮层；树还空着时也展开（引导第一次收词），并把「挂到」预置为根节点。
+  // 新点了某条回复的「收词」时自动展开一次收词浮层；树还空着时也展开（引导第一次收词）。
   useEffect(() => {
     if (!doc) return
     const hasPending = Boolean(doc.pending)
@@ -140,7 +140,6 @@ function TermsPanel(props) {
     // 只有首次读取完成且确实空树时才自动展开引导；读取中的初始空状态不能误触。
     if (doc && doc.loaded && doc.terms.length === 0) {
       setCollectOpen(true)
-      setParentId((cur) => (cur === null ? '' : cur))
     }
   }, [doc && doc.loaded, doc && doc.terms.length === 0])
 
@@ -156,7 +155,7 @@ function TermsPanel(props) {
   }, [selected && selected.id])
 
   // 「挂到」默认跟随当前焦点节点：用户没手动改过下拉框时，焦点变了就跟着变。
-  // 没有焦点节点时保持「未选择」，必须由用户在下拉框里明确选一个挂点（根节点也要自己选）。
+  // 没有焦点节点时保持「未选择」；空树第一次收词会成为根节点，有树时必须明确选一个挂点。
   useEffect(() => {
     if (parentTouched) return
     const desired = doc && doc.focusId ? doc.focusId : null
@@ -256,20 +255,21 @@ function TermsPanel(props) {
 
   const openCollectFor = (target) => {
     setCollectOpen(true)
-    if (target !== undefined && target !== null) {
+    if (target) {
       setParentTouched(true)
-      setParentId(target === ROOT_ID ? '' : target)
+      setParentId(target)
     }
     store.notify(cwd, '')
   }
 
   const addTerms = async () => {
     if (doc.staged.length === 0 && String(collectText || '').trim() === '') return
-    if (parentId === null) {
+    const treeEmpty = doc.terms.length === 0
+    if (!treeEmpty && (parentId === null || parentId === '')) {
       store.notify(cwd, t('collect.pickParent'))
       return
     }
-    const ok = await store.addCollected(cwd, parentId === '' ? '' : parentId, collectText, t)
+    const ok = await store.addCollected(cwd, treeEmpty ? '' : parentId, collectText, t)
     if (ok) {
       setParentTouched(false)
       setCollectText('')
@@ -277,11 +277,14 @@ function TermsPanel(props) {
     }
   }
 
-  /**
-   * 保存我的理解（显式保存，Master 决定 A：本轮不自动保存）。
-   * mode='save'：普通保存；若术语还是「草稿」且这次写了非空内容，保存成功后自动转为「学习中」。
-   * mode='known'：保存的同时把状态标记为「已掌握」。
-   */
+  const insertParent = async (rawTerm) => {
+    if (!selected) return { ok: false, error: 'TERMS_CHILD_NOT_FOUND' }; if (doc.busy) return { ok: false, error: 'TERMS_BUSY' }
+    const result = await store.insertParent(cwd, selected.id, rawTerm, t)
+    if (result && result.ok) showToast(fmt(t('toast.inserted'), { term: result.term }), 3500)
+    else if (result) showToast(t(`insert.error.${result.error || 'unknown'}`))
+    return result || { ok: false }
+  }
+  /** 保存我的理解（显式保存）：mode='save' 时草稿写非空会自动转「学习中」；mode='known' 同时标记已掌握。 */
   const persistNote = async (modeArg) => {
     if (!selected) return
     if (doc.busy) return
@@ -393,6 +396,7 @@ function TermsPanel(props) {
     onToggleFocus: (id) => store.setFocus(cwd, doc.focusId === id ? null : id),
     onJumpSource: jumpSource,
     onStartAddChild: () => openCollectFor(selected ? selected.id : undefined),
+    onInsertParent: insertParent,
     onDelete: deleteSelected,
     onCollapse: () => {
       setDetailOpen(false)

@@ -120,8 +120,19 @@ const DESIGN_CSS = `
 /* 右栏：索引 */
 .dt-index{display:flex;flex-direction:column;flex:0 0 auto;border-bottom:1px solid var(--dt-line);min-height:0;position:relative}
 .dt-index-head{display:flex;align-items:center;gap:7px;padding:11px 12px 7px 14px}
-.dt-index-title{font-size:11px;font-weight:670;letter-spacing:.085em;color:var(--dt-ink3);text-transform:uppercase;margin:0}
+.dt-index-title{font-size:11px;font-weight:670;letter-spacing:.085em;color:var(--dt-ink3);text-transform:uppercase;margin:0;white-space:nowrap}
 .dt-index-count{font-size:10.5px;color:var(--dt-ink3);font-variant-numeric:tabular-nums;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--dt-ink3) 11%,transparent)}
+.dt-index-toggle{display:inline-flex;align-items:center;flex:0 0 auto;gap:7px;min-width:0;max-width:100%;height:26px;padding:0 7px 0 3px;margin-left:-3px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--dt-ink2);text-align:left;white-space:nowrap;transition:background .16s var(--dt-ease),border-color .16s var(--dt-ease),color .16s var(--dt-ease)}
+.dt-index-toggle:hover{background:var(--dt-hover);color:var(--dt-ink)}
+.dt-index-chev{width:20px;height:20px;display:inline-grid;place-items:center;flex:0 0 auto;border-radius:6px;color:var(--dt-ink2);background:color-mix(in srgb,var(--dt-ink3) 12%,transparent);transition:transform .22s var(--dt-ease),color .16s var(--dt-ease),background .16s var(--dt-ease)}
+.dt-index-toggle:hover .dt-index-chev{color:var(--dt-accent);background:color-mix(in srgb,var(--dt-accent) 14%,transparent)}
+.dt-index-toggle[aria-expanded="true"] .dt-index-chev{transform:rotate(180deg)}
+.dt-index-toggle:hover .dt-index-title{color:var(--dt-ink)}
+.dt-index-toggle-text{flex:0 0 auto;font-size:10px;font-weight:560;letter-spacing:.03em;color:var(--dt-ink3);padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--dt-ink3) 9%,transparent);white-space:nowrap;transition:color .16s var(--dt-ease),background .16s var(--dt-ease)}
+.dt-index-toggle:hover .dt-index-toggle-text{color:var(--dt-ink2);background:color-mix(in srgb,var(--dt-ink3) 15%,transparent)}
+.dt-index-mini{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;font-size:10.5px;font-weight:600;color:var(--dt-ink3);font-variant-numeric:tabular-nums}
+.dt-index-mini>span{display:inline-flex;align-items:center;gap:3px}
+.dt-index-mini .dt-dot{width:5px;height:5px;box-shadow:none}
 .dt-search{position:relative;padding:0 12px 8px 14px}
 .dt-search-icon{position:absolute;left:23px;top:9px;color:var(--dt-ink3);pointer-events:none}
 .dt-search-input{width:100%;height:32px;padding:0 28px 0 31px;border-radius:9px;border:1px solid var(--dt-line);background:color-mix(in srgb,var(--dt-base) 55%,transparent);color:var(--dt-ink);font-size:12px!important;outline:none;transition:border-color .16s,box-shadow .16s,background .16s}
@@ -296,10 +307,25 @@ const DESIGN_CSS = `
 @media (prefers-reduced-motion:reduce){.dt-shell *,.dt-shell *::before,.dt-shell *::after{animation-duration:.001ms!important;transition-duration:.001ms!important}}
 
 /* ── 工作台胶水（WS4）：画布舞台、浮层通知、专注写作铺满 ── */
-/* v9 工作台：左列改为「上方术语索引 + 下方无限画布」纵向排布，右侧详情仍是独立可收纳栏。 */
-.dt-canvas{flex-direction:column}
-.dt-canvas>.dt-index{width:100%;max-width:none;flex:0 0 auto}
-.dt-canvas>.dt-stage{min-height:180px}
+/*
+ * v10 Orbit：树从左往右生长，节点收成圆形，索引成为可收起的左侧栏。
+ * 画布用两行网格：展开时索引竖跨两行成为侧栏，树图在同一行右侧；收起后索引退成顶部细条，
+ * 树图由相邻选择器接管第二行铺满整个画布，纵向空间全部还给树。全部用类与属性选择器，不依赖脚本量高度。
+ */
+.dt-canvas{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+.dt-canvas>.dt-index{grid-column:1;grid-row:1/span 2;width:248px;max-width:54%;height:auto;min-height:0;align-self:stretch;flex:initial;overflow:hidden;border-right:1px solid var(--dt-line);border-bottom:0;background:linear-gradient(180deg,color-mix(in srgb,var(--dt-base) 58%,transparent),color-mix(in srgb,var(--dt-surface) 24%,transparent))}
+.dt-canvas>.dt-index:not(.is-collapsed) .dt-index-head{padding:11px 10px 9px 12px}
+.dt-canvas>.dt-index:not(.is-collapsed) .dt-search{padding:0 10px 8px 12px}
+.dt-canvas>.dt-index:not(.is-collapsed) .dt-search-icon{left:21px}
+.dt-canvas>.dt-index:not(.is-collapsed) .dt-filters{padding:0 10px 9px 12px}
+.dt-canvas>.dt-index .dt-index-body{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;animation:dtIndexOpen .2s var(--dt-ease)}
+@keyframes dtIndexOpen{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.dt-canvas>.dt-index .dt-index-list{flex:1 1 auto;min-height:0;max-height:none;grid-template-columns:1fr;align-content:start;padding:2px 10px 14px 12px}
+.dt-canvas>.dt-index.is-collapsed{grid-column:1/-1;grid-row:1;width:auto;max-width:none;align-self:stretch;border-right:0;border-bottom:1px solid var(--dt-line);background:linear-gradient(90deg,color-mix(in srgb,var(--dt-accent) 8%,var(--dt-base)),color-mix(in srgb,var(--dt-base) 74%,transparent) 56%,transparent)}
+.dt-canvas>.dt-index.is-collapsed .dt-index-head{padding:8px 12px 8px 14px;gap:8px}
+.dt-canvas>.dt-index.is-collapsed .dt-index-toggle{flex:0 1 auto}
+.dt-canvas>.dt-index.is-collapsed+.dt-stage{grid-column:1/-1;grid-row:2}
+.dt-canvas>.dt-stage{grid-column:2;grid-row:1/span 2;flex:initial;min-width:0;min-height:0}
 .dt-stage{position:relative;flex:1 1 auto;min-width:0;min-height:0;display:flex;overflow:hidden}
 .dt-stage>.dt-graph-shell{flex:1 1 auto;min-width:0;min-height:0}
 .dt-main-focus{width:100%;flex:1 1 auto;min-height:0;display:flex;overflow:hidden}
@@ -319,6 +345,15 @@ const DESIGN_CSS = `
 @container (max-width:660px){.dt-mastery{display:none}.dt-stats{gap:8px}.dt-top{gap:8px;padding-left:11px;padding-right:9px}}
 @container (max-width:470px){.dt-stat-label{display:none}}
 @container (max-width:400px){.dt-brand-text{display:none}}
+/* 索引侧栏展开时，窄宿主里让出动作文字给标题与计数；收起后的顶部细条仍保留「展开」提示。 */
+@container (max-width:660px){.dt-canvas>.dt-index:not(.is-collapsed) .dt-index-toggle-text{display:none}}
+@container (max-width:360px){.dt-canvas>.dt-index.is-collapsed .dt-index-mini{display:none}.dt-index-toggle-text{padding:1px 4px}}
+.dt-insert-block{display:flex;flex-direction:column;gap:6px;padding:8px 9px;margin:8px 0 2px;border:1px solid var(--dt-line);border-radius:11px;background:color-mix(in srgb,var(--dt-base) 58%,transparent)}
+.dt-insert-row{display:flex;align-items:center;gap:6px}
+.dt-insert-input{flex:1 1 auto;min-width:0;height:32px;padding:0 10px;border-radius:9px;border:1px solid var(--dt-line);background:var(--dt-base);color:var(--dt-ink);font-size:12.5px;outline:none;transition:border-color .16s var(--dt-ease),box-shadow .16s var(--dt-ease)}
+.dt-insert-input:focus{border-color:color-mix(in srgb,var(--dt-accent) 55%,var(--dt-line));box-shadow:0 0 0 3px color-mix(in srgb,var(--dt-accent) 13%,transparent)}
+.dt-insert-hint{font-size:10.5px;line-height:1.55;color:var(--dt-ink3);overflow-wrap:anywhere}
+.dt-insert-error{font-size:11px;line-height:1.5;color:var(--dt-danger);overflow-wrap:anywhere}
 `
 
 module.exports = { DESIGN_CSS }

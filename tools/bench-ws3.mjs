@@ -233,7 +233,9 @@ async function measureSize(n) {
   const hCollect = makeHarness(synthetic)
   await loadFresh(hCollect)
   const beforeIds = new Set(hCollect.server.doc.terms.map((term) => term.id))
-  const collectSave = await measured(hCollect, () => hCollect.store.addCollected(CWD, '', ADD_MANUAL_TEXT, t))
+  // 真根语义：树非空时必须明确挂到现存节点（旧虚拟根 '' 已废弃）。
+  const collectParent = hCollect.server.doc.terms.find((term) => term.parentId === null) ?? hCollect.server.doc.terms[0]
+  const collectSave = await measured(hCollect, () => hCollect.store.addCollected(CWD, collectParent.id, ADD_MANUAL_TEXT, t))
   invariant(collectSave.value === true, `addCollected at N=${n} must succeed`)
   invariant(collectSave.usage.postRequests === 1 && collectSave.usage.diskWrites === 1 && collectSave.usage.getRequests === 0, 'one collect add is one POST + one disk write')
   const addedTerms = hCollect.server.doc.terms.filter((term) => !beforeIds.has(term.id))

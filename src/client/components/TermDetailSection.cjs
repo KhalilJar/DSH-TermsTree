@@ -1,6 +1,6 @@
 'use strict'
 
-const { h, useMemo } = require('../runtime.cjs')
+const { h, useMemo, useState, useEffect } = require('../runtime.cjs')
 const { pathOf } = require('../domain/tree.cjs')
 const { sessionLabel } = require('../session.cjs')
 const { Icon } = require('./Icon.cjs')
@@ -15,9 +15,17 @@ const STATUSES = ['draft', 'learning', 'known']
 function TermDetailSection(props) {
   const {
     t, doc, selected, detailOpen, noteFocus, noteDraft, sessionsById, noteAreaRef,
-    onNoteChange, onToggleNoteFocus, onSaveNote, onSetStatus, onToggleFocus, onJumpSource, onStartAddChild, onDelete, onCollapse, onExpand,
+    onNoteChange, onToggleNoteFocus, onSaveNote, onSetStatus, onToggleFocus, onJumpSource, onStartAddChild, onInsertParent, onDelete, onCollapse, onExpand,
   } = props
   const selectedId = selected ? selected.id : null
+  const [insertOpen, setInsertOpen] = useState(false)
+  const [insertText, setInsertText] = useState('')
+  const [insertError, setInsertError] = useState('')
+  useEffect(() => {
+    setInsertOpen(false)
+    setInsertText('')
+    setInsertError('')
+  }, [selectedId])
   const sourcesKey = selected && Array.isArray(selected.sources) ? JSON.stringify(selected.sources) : ''
   const groups = useMemo(() => {
     const sources = selected && Array.isArray(selected.sources) ? selected.sources : []
@@ -68,6 +76,20 @@ function TermDetailSection(props) {
   }
 
   const saveDisabled = busy
+  const submitInsert = async (event) => {
+    if (event) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const raw = insertText.trim()
+    if (!raw || busy || typeof onInsertParent !== 'function') return
+    const result = await onInsertParent(raw)
+    if (result && result.ok) {
+      setInsertOpen(false)
+      setInsertText('')
+      setInsertError('')
+    } else setInsertError(result && result.error ? String(result.error) : 'unknown')
+  }
   return h(
     'section',
     { className: `dt-detail${noteFocus ? ' is-focus' : ''}`, 'data-dsh-terms-detail': 'true', 'data-dsh-terms-focus-mode': noteFocus ? 'true' : 'false', 'aria-label': selected.term },
@@ -132,6 +154,25 @@ function TermDetailSection(props) {
             ),
           )
         : null,
+      insertOpen
+        ? h(
+            'form',
+            { className: 'dt-insert-block', 'data-dsh-terms-insert-form': 'true', onSubmit: submitInsert },
+            h('label', { className: 'dt-pop-label', htmlFor: 'dsh-terms-insert-input' }, h(Icon, { name: 'plus', size: 12, strokeWidth: 2 }), t('insert.title')),
+            h(
+              'div',
+              { className: 'dt-insert-row' },
+              h('input', {
+                id: 'dsh-terms-insert-input', type: 'text', className: 'dt-insert-input', 'data-dsh-terms-insert-input': 'true', value: insertText,
+                placeholder: t('insert.placeholder'), 'aria-label': t('insert.placeholder'), spellCheck: false, disabled: busy,
+                onChange: (event) => { setInsertText(event.target.value); setInsertError('') },
+              }),
+              h('button', { type: 'submit', className: 'dt-btn is-accent is-sm', 'data-dsh-terms-insert-confirm': 'true', disabled: busy || !insertText.trim() }, h(Icon, { name: 'check', size: 12, strokeWidth: 2.1 }), t('insert.confirm')),
+            ),
+            h('div', { className: 'dt-insert-hint' }, t('insert.hint').replace('{term}', selected.term)),
+            insertError ? h('div', { className: 'dt-insert-error', role: 'alert', 'data-dsh-terms-insert-error': 'true' }, t(`insert.error.${insertError}`)) : null,
+          )
+        : null,
       h(
         'div',
         { className: 'dt-note-block' },
@@ -158,6 +199,7 @@ function TermDetailSection(props) {
           h('button', { type: 'button', className: 'dt-btn is-accent is-primary-save', 'data-dsh-terms-save': 'true', disabled: saveDisabled, title: t('note.saveTip'), onClick: () => onSaveNote() }, h(Icon, { name: busy ? 'loader' : 'check', size: 13, strokeWidth: 2, className: busy ? 'dt-spin' : '' }), busy ? t('note.saving') : t('note.save')),
           h('button', { type: 'button', className: 'dt-btn is-soft', 'data-dsh-terms-known': 'true', disabled: saveDisabled, title: t('note.knownTip'), onClick: () => onSaveNote('known') }, h(Icon, { name: 'check', size: 13, strokeWidth: 2 }), status === 'known' ? t('note.knownDone') : t('note.known')),
           h(Tip, { label: t('node.addChild'), place: 'top' }, h('button', { type: 'button', className: 'dt-btn is-ghost is-sm', 'data-dsh-terms-add-child': 'true', disabled: busy, onClick: onStartAddChild }, h(Icon, { name: 'plus', size: 12, strokeWidth: 2 }), t('node.addChild'))),
+          h(Tip, { label: t('insert.buttonHint'), place: 'top' }, h('button', { type: 'button', className: 'dt-btn is-ghost is-sm', 'data-dsh-terms-insert-parent-toggle': 'true', 'aria-expanded': insertOpen ? 'true' : 'false', disabled: busy, onClick: () => { setInsertOpen((v) => !v); setInsertError('') } }, h(Icon, { name: 'arrowUpRight', size: 12, strokeWidth: 2 }), t('insert.button'))),
           h('span', { style: { flex: '1 1 auto' } }),
           h(Tip, { label: t('node.delete'), align: 'end' }, h('button', { type: 'button', className: 'dt-iconbtn is-sm is-danger', 'data-dsh-terms-delete': 'true', 'aria-label': t('node.delete'), disabled: busy, onClick: onDelete }, h(Icon, { name: 'trash', size: 15 }))),
         ),

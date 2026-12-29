@@ -87,3 +87,28 @@ test('工作台结构：旧 v8 三块堆叠文案/旧模式不再作为 TermsPan
   }
   assert.ok(!panel.includes('graph.toolbar.reset'), '旧缩放工具条的复位按钮引用应已移除')
 })
+
+test('v10 Orbit：索引可收起并记忆偏好，树横向生长且圆形节点随缩放生效', () => {
+  const index = read('src/client/components/TermIndex.cjs')
+  const graph = read('src/client/components/TermGraph.cjs')
+  const zhSource = read('src/client/locales/zh.cjs')
+  const enSource = read('src/client/locales/en.cjs')
+  // 索引收起：可访问状态、本地偏好、折叠时隐藏筛选正文
+  assert.ok(index.includes('dsh-terms.index.collapsed.v1'))
+  assert.ok(index.includes('data-dsh-terms-index-toggle'))
+  assert.ok(index.includes("'aria-expanded'"))
+  assert.ok(index.includes('is-collapsed'))
+  assert.ok(zhSource.includes("'index.collapse'") && enSource.includes("'index.expand'"))
+  // 工作台从纵向堆叠改为索引侧轨 + 画布网格，收起时画布占满整行
+  assert.match(DESIGN_CSS, /\.dt-canvas\{display:grid;/)
+  assert.match(DESIGN_CSS, /\.dt-canvas>\.dt-index\.is-collapsed\{/)
+  assert.match(DESIGN_CSS, /\.dt-index-toggle\{[^}]*white-space:nowrap/)
+  // 圆形节点：每个术语节点渲染 circle 与圆形轮廓声明，不再使用方形节点外形
+  assert.ok(graph.includes("'data-node-shape': 'circle'"))
+  assert.ok(graph.includes("className: 'dt-node-disc', cx: 0, cy: 0, r: NODE_R"))
+  assert.ok(!graph.includes("'data-node-shape': 'rect'"))
+  // 缩放必须真正作用到 SVG 尺寸，并在容器尺寸变化（收起/展开索引）后自动重新适应
+  assert.ok(graph.includes('Math.round(layout.width * zoom)'), 'SVG 宽度应乘以 zoom')
+  assert.ok(graph.includes('Math.round(layout.height * zoom)'), 'SVG 高度应乘以 zoom')
+  assert.ok(graph.includes('new ResizeObserver'), '画布应在可用宽度变化后自动 fit')
+})

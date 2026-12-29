@@ -815,7 +815,8 @@ test('写放大实测（Node 合成数据 + 内存 mock；稳定字节/计数，
     assert.ok(status.requestAmplification > note.requestAmplification * 30)
 
     const collect = row.collectSingle
-    assert.equal(collect.effectiveBytes, 195)
+    // 真根语义后新术语的 parentId 是现存根节点的 id（不再是空串），术语 JSON 比旧基准多 12 字节。
+    assert.equal(collect.effectiveBytes, 207)
     assert.equal(collect.manualInputBytes, 18)
     assert.equal(collect.getRequests, 0)
     assert.equal(collect.postRequests, 1)

@@ -18,6 +18,7 @@ const { createTermsRepository, errorText } = require('../data/termsRepository.cj
 const { fmt, nowIso, uid } = require('../utils.cjs')
 const { normalizeTermText } = require('../domain/terms.cjs')
 const { stageTerm, planCollection } = require('../domain/collection.cjs')
+const { insertParent: insertTermBetween } = require('../domain/tree.cjs')
 const { applyNoteSave, applyStatusChange } = require('../domain/notes.cjs')
 const { isMasteryStatus } = require('../domain/status.cjs')
 
@@ -176,11 +177,15 @@ function createTermsStore(deps) {
           if (!ok) return false
           state = ensure(key)
         }
-        dispatch(key, { type: ACTIONS.WRITE_BEGIN })
         let ok = false
+        let begun = false
         try {
           const draft = state.terms.slice()
           const produced = typeof mutate === 'function' ? mutate(draft) : draft
+          // mutate 可以用 {abort:true} 取消本次写入（例如收词时没选父节点），不产生写状态迁移。
+          if (produced && typeof produced === 'object' && !Array.isArray(produced) && produced.abort === true) return false
+          dispatch(key, { type: ACTIONS.WRITE_BEGIN })
+          begun = true
           const nextTerms = produced === undefined ? draft : produced
           if (!Array.isArray(nextTerms)) throw new Error('commit mutate must return a terms array')
           const payload = {
@@ -201,6 +206,7 @@ function createTermsStore(deps) {
             ok = false
           }
         } catch (error) {
+          if (!begun) dispatch(key, { type: ACTIONS.WRITE_BEGIN })
           const shown = fmt(translate(t, 'error.save'), { detail: errorText(error) })
           dispatch(key, { type: ACTIONS.WRITE_FAILURE, error: shown, code: 'TERMS_UNEXPECTED' })
           ok = false
@@ -266,10 +272,15 @@ function createTermsStore(deps) {
           stamp: now(),
           nextId: () => makeId(),
         })
+        if (plan.error) return { abort: true }
         return plan.nextTerms
       },
       t,
     )
+    if (plan.error === 'TERMS_PARENT_REQUIRED') {
+      dispatch(cwd, { type: ACTIONS.NOTICE_SET, text: translate(t, 'collect.pickParent') })
+      return false
+    }
     if (!ok || !plan) return false
     dispatch(cwd, { type: ACTIONS.PENDING_CLEAR })
     const first = plan.newIds[0]
@@ -279,6 +290,27 @@ function createTermsStore(deps) {
     }
     dispatch(cwd, { type: ACTIONS.NOTICE_SET, text: fmt(translate(t, 'collect.added'), { n: plan.createdCount }) })
     return true
+  }
+
+  /**
+   * 在已有术语 childId 与原父节点之间插入新术语 rawTerm（都走显式提交与串行写队列）。
+   * 成功时聚焦/选中新节点；返回 {ok,id,term} 或 {ok:false,error}。
+   */
+  async function insertParent(cwd, childId, rawTerm, t) {
+    let plan = null
+    const ok = await commit(
+      cwd,
+      (draft) => {
+        plan = insertTermBetween(draft, childId, { id: makeId(), term: rawTerm, stamp: now() })
+        if (!plan.ok) return { abort: true }
+        return plan.terms
+      },
+      t,
+    )
+    if (!ok || !plan || !plan.ok) return { ok: false, error: plan && plan.error ? plan.error : '' }
+    dispatch(cwd, { type: ACTIONS.FOCUS_SET, id: plan.inserted.id })
+    dispatch(cwd, { type: ACTIONS.SELECT_SET, id: plan.inserted.id })
+    return { ok: true, id: plan.inserted.id, term: plan.inserted.term }
   }
 
   return {
@@ -298,6 +330,7 @@ function createTermsStore(deps) {
     saveNote,
     setStatus,
     addCollected,
+    insertParent,
   }
 }
 

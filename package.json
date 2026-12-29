@@ -18,15 +18,21 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
+    "bin",
     "index.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
+    "src/client/domain/*.cjs",
     "README.md"
   ],
+  "bin": {
+    "dsh-terms": "bin/dsh-terms.mjs"
+  },
   "scripts": {
     "build:client": "node tools/build-client.mjs",
     "check:client": "node tools/build-client.mjs --check",
+    "terms": "node bin/dsh-terms.mjs",
     "pretest": "node tools/build-client.mjs",
     "test": "node --test tests/*.test.mjs",
     "prepack": "node tools/build-client.mjs"

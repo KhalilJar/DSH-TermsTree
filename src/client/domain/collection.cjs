@@ -3,7 +3,8 @@
 /**
  * 收词领域规则 · 纯函数（WS1）
  * - 划词只暂存，不落盘、不自动挂节点；
- * - 统一收词时把「待收词框里的 staged」与「手动输入框的 manual」一起挂到明确父节点；
+ * - 树为空时首批新词的第一个成为真实根，同批其余新词挂在它下面；
+ * - 树非空时必须选一个现存父节点，新词绝不再默认生成新的根；
  * - 同名术语不重复创建，只合并来源；同一条来源按 sessionId + messageId + quote 去重，仅保留最后 20 条；
  * - 未知 messageId（空串）不写入已有术语的来源，避免冒领；手动来源 quote 为空。
  */
@@ -65,10 +66,10 @@ function cloneTermForDraft(term) {
  * @param {any[]} input.staged 待收词框
  * @param {string} input.manualText 手动输入文本
  * @param {object|null} input.pending 当前待收词来源上下文 {sessionId,messageId,turn}
- * @param {string|null|''|undefined} input.parentId '' / null / undefined 表示根级
+ * @param {string|null|''|undefined} input.parentId 挂载的父节点；仅空树时允许空（首个新词成根）
  * @param {string} input.stamp ISO 时间
  * @param {() => string} input.nextId 为手动新词生成 id 的函数
- * @returns {{nextTerms:any[], newIds:string[], createdCount:number, incomingCount:number}}
+ * @returns {{nextTerms:any[], newIds:string[], createdCount:number, incomingCount:number, error?:string}}
  */
 function planCollection(input) {
   const data = input || {}
@@ -92,6 +93,10 @@ function planCollection(input) {
   const stamp = data.stamp
   const newIds = []
   let createdCount = 0
+  if (incoming.length > 0 && draft.length > 0 && (parentId === null || !draft.some((term) => term.id === parentId))) {
+    return { nextTerms: draft, newIds, createdCount, incomingCount: incoming.length, error: 'TERMS_PARENT_REQUIRED' }
+  }
+  let batchRootId = null
   for (const item of incoming) {
     const key = termKey(item.term)
     const hit = draft.find((term) => termKey(term.term) === key)
@@ -108,11 +113,13 @@ function planCollection(input) {
       newIds.push(hit.id)
       continue
     }
+    const wasEmpty = draft.length === 0
+    const actualParent = wasEmpty ? null : batchRootId || parentId
     const created = createTerm({
       id: item.id,
       term: item.term,
       aliases: [],
-      parentId,
+      parentId: actualParent,
       note: '',
       status: 'draft',
       sources: item.source ? [item.source] : [],
@@ -120,6 +127,7 @@ function planCollection(input) {
       updatedAt: stamp,
     })
     draft.push(created)
+    if (wasEmpty) batchRootId = created.id
     newIds.push(created.id)
     createdCount += 1
   }

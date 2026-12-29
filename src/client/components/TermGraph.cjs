@@ -1,21 +1,37 @@
 'use strict'
 
 const { h, memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } = require('../runtime.cjs')
-const { CARD_W, CARD_H, ROOT_ID, buildLayout, edgePath, fitLabel } = require('../layout.cjs')
+const { NODE_R, buildLayout, edgePath, fitLabel, wrapLabel } = require('../layout.cjs')
 const { chainOf } = require('../domain/tree.cjs')
 const { Icon } = require('./Icon.cjs')
 const { Tip } = require('./Tip.cjs')
 
 const STATUS_FILL = { draft: 'var(--dt-amber)', learning: 'var(--dt-accent)', known: 'var(--dt-green)' }
-const TRACK_X = 16
-const TRACK_W = CARD_W - 32
+const RING_R = NODE_R - 5.6
+const TITLE_FONT = 12.3
+const TITLE_MAX_W = 82
+const TITLE_LINE_H = 15.4
+const META_FONT = 9.4
+const META_MAX_W = 70
+const ORIENTATION_KEY = 'dsh-terms.orientation'
+
+function readOrientation() {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(ORIENTATION_KEY) === 'vertical' ? 'vertical' : 'horizontal'
+  } catch {
+    return 'horizontal'
+  }
+}
 
 function trace(kind) {
   if (typeof window !== 'undefined' && Array.isArray(window.__DSH_TERMS_RENDER_LOG__)) window.__DSH_TERMS_RENDER_LOG__.push(kind)
 }
 
-/** 2px 子树三态分段掌握条：草稿 / 学习中 / 已掌握按比例排布。 */
-function ProgressBar(props) {
+/**
+ * 圆形节点外围的分段掌握环：从 12 点方向顺时针，已掌握 → 学习中 → 草稿按比例排布。
+ * 它替代了旧卡片底部的 2px 直条，统计口径不变（整棵子树含自身），空间占用却收进节点轮廓里。
+ */
+function ProgressRing(props) {
   const { progress } = props
   if (!progress || !progress.total) return null
   const parts = [
@@ -23,92 +39,105 @@ function ProgressBar(props) {
     { key: 'learning', count: progress.learning, fill: STATUS_FILL.learning },
     { key: 'draft', count: progress.draft, fill: STATUS_FILL.draft },
   ].filter((part) => part.count > 0)
-  const usable = TRACK_W - Math.max(0, parts.length - 1) * 2
-  let x = TRACK_X
-  const rects = parts.map((part, index) => {
-    const width = Math.max(2, (usable * part.count) / progress.total)
-    const rect = h('rect', { key: part.key, x, y: 43, width: Math.round(width * 100) / 100, height: 3, rx: 1.5, fill: part.fill })
-    x += width + 2
-    void index
-    return rect
+  let offset = 0
+  const arcs = parts.map((part) => {
+    const share = (part.count / progress.total) * 100
+    const gap = parts.length > 1 ? Math.min(1.8, share / 3) : 0
+    const dash = Math.max(0.8, share - gap)
+    const arc = h('circle', {
+      key: part.key, cx: 0, cy: 0, r: RING_R, fill: 'none', stroke: part.fill, strokeWidth: 2.7,
+      strokeLinecap: 'round', pathLength: 100, transform: 'rotate(-90)',
+      strokeDasharray: share >= 99.99 ? undefined : `${dash} ${100 - dash}`,
+      strokeDashoffset: share >= 99.99 ? undefined : `${-offset}`,
+    })
+    offset += share
+    return arc
   })
-  return h('g', { 'data-node-progress': `${progress.draft}/${progress.learning}/${progress.known}` }, h('rect', { x: TRACK_X, y: 43, width: TRACK_W, height: 3, rx: 1.5, fill: 'color-mix(in srgb, var(--dt-ink3) 17%, transparent)' }), rects)
+  return h(
+    'g',
+    { 'data-node-progress': `${progress.draft}/${progress.learning}/${progress.known}`, 'aria-hidden': 'true' },
+    h('circle', { cx: 0, cy: 0, r: RING_R, fill: 'none', stroke: 'color-mix(in srgb, var(--dt-ink3) 17%, transparent)', strokeWidth: 2.7 }),
+    arcs,
+  )
 }
 
 /**
- * 单个节点卡（纯展示 + React.memo）。缩放/平移只改外层 SVG 尺寸，不让卡片重渲染；
- * 选中/焦点/链路变化只影响 props 改变的那些卡片。
+ * 单个圆形术语节点（纯展示 + React.memo）。圆心即布局坐标 (node.x, node.y)；
+ * 标题折成最多两行居中，状态写在下方，子树三态统计沿圆周一圈显示。
+ * 缩放/平移只改外层滚动视口，不让节点重渲染；选中/焦点/链路变化只影响 props 改变的那些圆。
  */
 const GraphNode = memo(function GraphNode(props) {
   const { node, t, selected, focused, onChain, onSelect, onToggleFocus, onQuickAdd } = props
   trace(`node:${node.id}`)
-  const virtual = node.virtual
   const term = node.term || {}
   const status = term.status === 'learning' || term.status === 'known' ? term.status : 'draft'
   const statusLabel = t(`status.${status}`)
   const statusColor = STATUS_FILL[status]
-  const rawTitle = virtual ? t('graph.root') : String(term.term || '')
-  const titleMax = CARD_W - 32 - (focused && !virtual ? 44 : 0)
-  const title = fitLabel(rawTitle, titleMax, 13)
+  const rawTitle = String(term.term || '')
+  const titleLines = wrapLabel(rawTitle, TITLE_MAX_W, TITLE_FONT, 2)
   const childCount = node.childIds ? node.childIds.length : 0
   const hasNote = !!(term.note && String(term.note).trim())
-  const metaLeft = virtual
-    ? t('graph.rootMeta', { n: node.progress ? node.progress.total : 0 })
-    : [childCount > 0 ? t('node.children', { n: childCount }) : '', hasNote ? t('node.hasNote') : ''].filter(Boolean).join(' · ')
-  const fill = virtual
+  const secondary = childCount > 0 ? t('node.children', { n: childCount }) : hasNote ? t('node.hasNote') : ''
+  const fill = selected
     ? 'color-mix(in srgb, var(--dt-accent) 12%, var(--dt-elevated))'
-    : selected
-      ? 'color-mix(in srgb, var(--dt-accent) 10%, var(--dt-elevated))'
-      : onChain
-        ? 'color-mix(in srgb, var(--dt-accent) 6%, var(--dt-elevated))'
-        : 'color-mix(in srgb, var(--dt-elevated) 64%, var(--dt-surface))'
-  const stroke = virtual
-    ? 'color-mix(in srgb, var(--dt-accent) 46%, var(--dt-line))'
-    : selected
-      ? 'color-mix(in srgb, var(--dt-accent) 78%, var(--dt-line))'
-      : onChain || focused
-        ? 'color-mix(in srgb, var(--dt-accent) 40%, var(--dt-line))'
-        : `color-mix(in srgb, ${statusColor} 30%, var(--dt-line))`
-  const activate = () => onSelect(virtual ? null : node.id)
-  const aria = `${rawTitle}${virtual ? '' : `，${statusLabel}`}${childCount ? `，${t('node.children', { n: childCount })}` : ''}${focused ? `，${t('focus.label')}` : ''}`
+    : onChain
+      ? 'color-mix(in srgb, var(--dt-accent) 7%, var(--dt-elevated))'
+      : 'color-mix(in srgb, var(--dt-elevated) 64%, var(--dt-surface))'
+  const stroke = selected
+    ? 'color-mix(in srgb, var(--dt-accent) 82%, var(--dt-line))'
+    : onChain || focused
+      ? 'color-mix(in srgb, var(--dt-accent) 44%, var(--dt-line))'
+      : `color-mix(in srgb, ${statusColor} 40%, var(--dt-line))`
+  const activate = () => onSelect(node.id)
+  const aria = `${rawTitle}，${statusLabel}${childCount ? `，${t('node.children', { n: childCount })}` : ''}${hasNote ? `，${t('node.hasNote')}` : ''}${focused ? `，${t('focus.label')}` : ''}`
+  const tooltip = [rawTitle, statusLabel, secondary].filter(Boolean).join(' · ')
+  const firstBaseline = titleLines.length > 1 ? -11.5 : 1.5
+  const quickAt = Math.round(NODE_R * 0.72)
   return h(
     'g',
     {
-      className: 'dt-node', transform: `translate(${node.x} ${node.y})`, 'data-term-node': node.id,
-      role: 'button', tabIndex: 0, 'aria-label': aria, 'aria-pressed': !virtual && selected ? 'true' : 'false',
+      className: 'dt-node', transform: `translate(${node.x} ${node.y})`, 'data-term-node': node.id, 'data-node-shape': 'circle',
+      role: 'button', tabIndex: 0, 'aria-label': aria, 'aria-pressed': selected ? 'true' : 'false',
       onClick: (event) => { event.stopPropagation(); activate() },
       onKeyDown: (event) => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); activate() }
         if (event.key === 'f' || event.key === 'F') { event.preventDefault(); event.stopPropagation(); onToggleFocus(node.id) }
       },
     },
-    selected ? h('rect', { x: -4, y: -4, width: CARD_W + 8, height: CARD_H + 8, rx: 18, fill: 'none', stroke: 'color-mix(in srgb, var(--dt-accent) 26%, transparent)', strokeWidth: 5 }) : null,
-    virtual
-      ? h('rect', { x: 0, y: 0, width: CARD_W, height: CARD_H, rx: 15, fill, stroke, strokeWidth: 1.25, strokeDasharray: '5 4' })
-      : h('rect', { x: 0, y: 0, width: CARD_W, height: CARD_H, rx: 14, fill, stroke, strokeWidth: selected ? 1.6 : 1.1 }),
-    focused ? h('rect', { x: 3, y: 3, width: CARD_W - 6, height: CARD_H - 6, rx: 11.5, fill: 'none', stroke: 'color-mix(in srgb, var(--dt-accent) 34%, transparent)', strokeWidth: 1 }) : null,
-    h('circle', { cx: 20, cy: 23, r: virtual ? 4.2 : 3.8, fill: virtual ? 'var(--dt-accent)' : statusColor, stroke: 'none' }),
-    virtual ? h('circle', { cx: 20, cy: 23, r: 7, fill: 'none', stroke: 'color-mix(in srgb, var(--dt-accent) 30%, transparent)', strokeWidth: 1, strokeDasharray: '2 2' }) : null,
-    h('text', { x: 32, y: 27, fontSize: 13, fontWeight: 660, fill: 'var(--dt-ink)', letterSpacing: '.01em' }, title),
+    h('title', null, tooltip),
+    selected ? h('circle', { cx: 0, cy: 0, r: NODE_R + 6.5, fill: 'color-mix(in srgb, var(--dt-accent) 9%, transparent)', stroke: 'color-mix(in srgb, var(--dt-accent) 30%, transparent)', strokeWidth: 4.2, 'aria-hidden': 'true' }) : null,
+    focused ? h('circle', { cx: 0, cy: 0, r: NODE_R + 3.2, fill: 'none', stroke: 'color-mix(in srgb, var(--dt-accent) 44%, transparent)', strokeWidth: 1.3, 'aria-hidden': 'true' }) : null,
+    h('circle', { className: 'dt-node-disc', cx: 0, cy: 0, r: NODE_R, fill, stroke, strokeWidth: selected ? 1.7 : 1.25 }),
+    h(ProgressRing, { progress: node.progress }),
+    titleLines.map((line, index) =>
+      h('text', {
+        key: `title-${index}`, x: 0, y: firstBaseline + index * TITLE_LINE_H, fontSize: TITLE_FONT, fontWeight: 665,
+        fill: 'var(--dt-ink)', textAnchor: 'middle', letterSpacing: '.005em',
+      }, line),
+    ),
+    h('text', { x: 0, y: 22, fontSize: 10.3, fontWeight: 650, fill: statusColor, textAnchor: 'middle', letterSpacing: '.02em' }, statusLabel),
+    secondary ? h('text', { x: 0, y: 34.2, fontSize: META_FONT, fontWeight: 480, fill: 'var(--dt-ink3)', textAnchor: 'middle' }, fitLabel(secondary, META_MAX_W, META_FONT)) : null,
+    hasNote
+      ? h(
+          'g',
+          { className: 'dt-node-note', 'data-node-note': 'true', transform: 'translate(34 -33)', fill: 'none', stroke: 'var(--dt-accent)', strokeWidth: 1.35, strokeLinecap: 'round', strokeLinejoin: 'round', opacity: 0.9, 'aria-hidden': 'true' },
+          h('path', { d: 'M -3.1 -4 H 3.1 V 4.2 L 0 1.8 L -3.1 4.2 Z' }),
+        )
+      : null,
     focused
       ? h(
           'g',
-          null,
-          h('rect', { x: CARD_W - 50, y: 12, width: 38, height: 17, rx: 8.5, fill: 'color-mix(in srgb, var(--dt-accent) 17%, transparent)', stroke: 'color-mix(in srgb, var(--dt-accent) 36%, transparent)', strokeWidth: 1 }),
-          h('text', { x: CARD_W - 31, y: 24, fontSize: 9, fontWeight: 650, fill: 'var(--dt-accent)', textAnchor: 'middle', letterSpacing: '.04em' }, t('graph.focusBadge')),
+          { className: 'dt-focus-badge', 'aria-hidden': 'true' },
+          h('rect', { x: 23, y: -NODE_R - 10.5, width: 38, height: 17, rx: 8.5, fill: 'color-mix(in srgb, var(--dt-accent) 24%, var(--dt-elevated))', stroke: 'color-mix(in srgb, var(--dt-accent) 48%, transparent)', strokeWidth: 1 }),
+          h('text', { x: 42, y: -NODE_R + 1.8, fontSize: 9, fontWeight: 680, fill: 'var(--dt-accent)', textAnchor: 'middle', letterSpacing: '.04em' }, t('graph.focusBadge')),
         )
       : null,
-    h(ProgressBar, { progress: node.progress }),
-    metaLeft ? h('text', { x: 16, y: 66, fontSize: 10.2, fontWeight: 480, fill: 'var(--dt-ink3)' }, fitLabel(metaLeft, focused && !virtual ? 100 : 116, 10.2)) : null,
-    virtual
-      ? null
-      : h('text', { x: CARD_W - 16, y: 66, fontSize: 10.2, fontWeight: 620, fill: statusColor, textAnchor: 'end' }, statusLabel),
     onQuickAdd
       ? h(
           'g',
           {
             className: 'dt-node-add', 'data-node-quick-add': node.id, role: 'button', 'aria-label': `${t('collect.title')} · ${rawTitle}`,
-            transform: `translate(${CARD_W - 1} ${CARD_H / 2})`,
+            transform: `translate(${quickAt} ${quickAt})`,
             onPointerDown: (event) => event.stopPropagation(),
             onClick: (event) => { event.stopPropagation(); onQuickAdd(node.id) },
           },
@@ -119,15 +148,15 @@ const GraphNode = memo(function GraphNode(props) {
   )
 })
 
-/** 场景层（React.memo）：仅布局 / 选中 / 焦点 / 文案变化才重算边和卡片。 */
+/** 场景层（React.memo）：仅布局 / 选中 / 焦点 / 文案变化才重算边和节点。 */
 const GraphScene = memo(function GraphScene(props) {
-  const { layout, t, selectedId, focusId, activeChain, onSelect, onToggleFocus, onQuickAdd } = props
+  const { layout, zoom, t, selectedId, focusId, activeChain, onSelect, onToggleFocus, onQuickAdd } = props
   trace('scene')
   return h(
     'svg',
     {
-      className: 'dt-graph-svg', width: Math.round(layout.width), height: Math.round(layout.height), viewBox: `0 0 ${layout.width} ${layout.height}`,
-      role: 'group', 'aria-label': t('graph.label'), style: { display: 'block', userSelect: 'none' }, 'data-dsh-terms-graph': 'true',
+      className: 'dt-graph-svg', width: Math.max(1, Math.round(layout.width * zoom)), height: Math.max(1, Math.round(layout.height * zoom)), viewBox: `0 0 ${layout.width} ${layout.height}`,
+      role: 'group', 'aria-label': t('graph.label'), style: { display: 'block', userSelect: 'none' }, 'data-dsh-terms-graph': 'true', 'data-graph-orientation': layout.orientation,
     },
     h(
       'g',
@@ -137,16 +166,15 @@ const GraphScene = memo(function GraphScene(props) {
         const childStatus = edge.to.term && edge.to.term.status
         const base = STATUS_FILL[childStatus] || 'var(--dt-ink3)'
         return h('path', {
-          key: edge.key, d: edgePath(edge.from, edge.to), 'data-edge': edge.key,
+          key: edge.key, d: edgePath(edge.from, edge.to, layout.orientation), 'data-edge': edge.key,
           stroke: active ? 'color-mix(in srgb, var(--dt-accent) 82%, var(--dt-elevated))' : `color-mix(in srgb, ${base} 36%, var(--dt-line2))`,
           strokeWidth: active ? 2.1 : 1.45, opacity: active ? 1 : 0.8, 'data-active-edge': active ? 'true' : 'false',
         })
       }),
     ),
     layout.nodes.map((node) => {
-      const virtual = node.virtual
-      const selected = !virtual && node.id === selectedId
-      const focused = !virtual && node.id === focusId
+      const selected = node.id === selectedId
+      const focused = node.id === focusId
       return h(GraphNode, {
         key: node.id, node, t, selected, focused, onChain: activeChain.has(node.id),
         onSelect, onToggleFocus, onQuickAdd,
@@ -157,11 +185,12 @@ const GraphScene = memo(function GraphScene(props) {
 
 /**
  * 画布外壳：负责视口手势（滚轮上下 / Shift+滚轮左右 / Ctrl+滚轮锚点缩放 / 左键拖动 / 双击空白复位）。
- * 自身缩放重渲染不会把脏更新传播进场景与卡片；删除全部 ±/⤢ 按钮，仅保留角落状态胶囊（比例 + 适应 + 手势帮助）。
+ * 自身缩放重渲染不会把脏更新传播进场景与节点；删除全部 ±/⤢ 按钮，仅保留角落状态胶囊（比例 + 适应 + 手势帮助）。
  */
 function TermGraph(props) {
   const { doc, t, onSelect, onToggleFocus, onQuickAdd } = props
-  const layout = useMemo(() => buildLayout(doc.terms || []), [doc.terms])
+  const [orientation, setOrientation] = useState(readOrientation)
+  const layout = useMemo(() => buildLayout(doc.terms || [], orientation), [doc.terms, orientation])
   const [zoom, setZoom] = useState(1)
   const [, setDragging] = useState(false)
   const scrollerRef = useRef(null)
@@ -173,7 +202,6 @@ function TermGraph(props) {
   const chain = useMemo(() => {
     const start = doc.selectedId || doc.focusId
     const out = start ? chainOf(doc.terms || [], start) : new Set()
-    if (start) out.add(ROOT_ID)
     return out
   }, [doc.terms, doc.selectedId, doc.focusId])
 
@@ -181,13 +209,42 @@ function TermGraph(props) {
     const el = scrollerRef.current
     if (!el || !layout.nodes.length) return
     anchorRef.current = null
-    const usable = Math.max(160, (el.clientWidth || 640) - 28)
-    const next = Math.min(1.08, Math.max(0.42, usable / layout.width))
+    const usableW = Math.max(160, (el.clientWidth || 640) - 28)
+    // 横向树可能又宽又高：适应视图时同时约束两个方向，避免同层兄弟多时底部被裁掉。
+    const height = el.clientHeight || 0
+    const usableH = height > 0 ? Math.max(140, height - 28) : Number.POSITIVE_INFINITY
+    const next = Math.min(1.08, Math.max(0.34, Math.min(usableW / layout.width, usableH / layout.height)))
     zoomRef.current = next
     setZoom(Number(next.toFixed(2)))
-  }, [layout.width, layout.nodes.length])
+  }, [layout.width, layout.height, layout.nodes.length])
 
   useEffect(() => { fit() }, [fit])
+
+  // 收起/展开术语索引、拖拽详情栏宽度或窗口缩放后，画布可用空间会变化：自动重新适配视图。
+  useEffect(() => {
+    const el = scrollerRef.current
+    if (!el || typeof ResizeObserver !== 'function') return
+    let lastW = el.clientWidth
+    let lastH = el.clientHeight
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      if (frame) cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        const w = el.clientWidth
+        const h = el.clientHeight
+        if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return
+        lastW = w
+        lastH = h
+        fit()
+      })
+    })
+    observer.observe(el)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [fit])
 
   useEffect(() => {
     const el = scrollerRef.current
@@ -270,6 +327,18 @@ function TermGraph(props) {
     fit()
   }, [fit])
 
+  const toggleOrientation = useCallback(() => {
+    setOrientation((previous) => {
+      const next = previous === 'horizontal' ? 'vertical' : 'horizontal'
+      try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(ORIENTATION_KEY, next)
+      } catch {
+        // 隐私模式等场景下无法持久化，仅本次会话生效。
+      }
+      return next
+    })
+  }, [])
+
   const focusTerm = doc.focusId ? (doc.terms || []).find((term) => term.id === doc.focusId) : null
   const focusPath = useMemo(() => {
     if (!focusTerm) return ''
@@ -301,7 +370,7 @@ function TermGraph(props) {
         h('div', { className: 'dt-empty-art' }, h(Icon, { name: 'tree', size: 38, strokeWidth: 1.4 })),
         h('div', { className: 'dt-empty-title' }, t('graph.empty.title')),
         h('div', { className: 'dt-empty-hint' }, t('graph.empty.hint')),
-        h('button', { type: 'button', className: 'dt-btn is-accent', 'data-dsh-terms-empty-cta': 'true', onClick: (event) => { event.stopPropagation(); if (onQuickAdd) onQuickAdd(ROOT_ID) } }, h(Icon, { name: 'plus', size: 14, strokeWidth: 2 }), t('graph.empty.cta')),
+        h('button', { type: 'button', className: 'dt-btn is-accent', 'data-dsh-terms-empty-cta': 'true', onClick: (event) => { event.stopPropagation(); if (onQuickAdd) onQuickAdd('') } }, h(Icon, { name: 'plus', size: 14, strokeWidth: 2 }), t('graph.empty.cta')),
       ),
     )
   }
@@ -309,7 +378,7 @@ function TermGraph(props) {
   return h(
     'div',
     { className: 'dt-graph-shell' },
-    h('div', Object.assign({}, scrollerProps, { 'data-zoom': String(zoom) }), h(GraphScene, { layout, t, selectedId: doc.selectedId, focusId: doc.focusId, activeChain: chain, onSelect, onToggleFocus, onQuickAdd })),
+    h('div', Object.assign({}, scrollerProps, { 'data-zoom': String(zoom) }), h(GraphScene, { layout, zoom, t, selectedId: doc.selectedId, focusId: doc.focusId, activeChain: chain, onSelect, onToggleFocus, onQuickAdd })),
     focusTerm
       ? h('div', { className: 'dt-float-tag', 'data-dsh-terms-float-focus': 'true' }, h(Icon, { name: 'target', size: 12, strokeWidth: 1.8, style: { color: 'var(--dt-accent)', flex: '0 0 auto' } }), h('span', null, t('focus.label')), h('b', null, focusPath || focusTerm.term))
       : null,
@@ -317,6 +386,20 @@ function TermGraph(props) {
       'div',
       { className: 'dt-zoom', 'data-dsh-terms-zoom': 'true', role: 'group', 'aria-label': t('graph.zoomIn') },
       h('span', { className: 'dt-zoom-pct', 'data-zoom-pct': 'true', 'aria-live': 'polite' }, `${Math.round(zoom * 100)}%`),
+      h(
+        Tip,
+        { label: t(orientation === 'horizontal' ? 'graph.toVerticalHint' : 'graph.toHorizontalHint'), align: 'end' },
+        h(
+          'button',
+          {
+            type: 'button', className: 'dt-zoom-btn', 'data-dsh-terms-orientation-toggle': 'true',
+            'aria-label': t(orientation === 'horizontal' ? 'graph.toVerticalHint' : 'graph.toHorizontalHint'),
+            onClick: (event) => { event.stopPropagation(); toggleOrientation() },
+          },
+          orientation === 'horizontal' ? '↔ ' : '↕ ',
+          t(orientation === 'horizontal' ? 'graph.orientationHorizontal' : 'graph.orientationVertical'),
+        ),
+      ),
       h('button', { type: 'button', className: 'dt-zoom-btn', 'data-dsh-terms-fit': 'true', onClick: (event) => { event.stopPropagation(); fit() } }, t('graph.fit')),
       h(Tip, { label: t('graph.hint'), align: 'end' }, h('button', { type: 'button', className: 'dt-zoom-btn', 'aria-label': t('graph.helpAria'), onClick: (event) => event.stopPropagation() }, h(Icon, { name: 'help', size: 13 }))),
     ),

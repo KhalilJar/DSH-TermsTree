@@ -142,9 +142,12 @@ export async function writeDoc(cwd, doc) {
 /**
  * 同一工作区的写入互斥队列：把「读当前 rev → 比较 → 写回」整段串行化，
  * 避免两个同 rev 的请求都通过校验、后写者悄悄覆盖先写者（验证者 P1-5）。
- * 不同工作区互不阻塞；进程内串行（单 Host 进程是数据唯一写入方）。
+ * 不同工作区互不阻塞。队列先做进程内串行，再拿同目录的 `.lock` 文件锁：
+ * Host HTTP 写入与 `dsh-terms` CLI 写入是两个进程，必须共用这把跨进程锁。
  */
 const workspaceLocks = new Map()
+const LOCK_TIMEOUT_MS = 5000
+const LOCK_STALE_MS = 30000
 
 function lockKey(cwd) {
   return process.platform === 'win32' ? cwd.toLowerCase() : cwd
@@ -153,7 +156,10 @@ function lockKey(cwd) {
 export function withWorkspaceLock(cwd, task) {
   const key = lockKey(cwd)
   const previous = workspaceLocks.get(key) ?? Promise.resolve()
-  const run = previous.then(task, task)
+  const run = previous.then(
+    () => withFileLock(cwd, task),
+    () => withFileLock(cwd, task),
+  )
   const tail = run.then(
     () => undefined,
     () => undefined,
@@ -163,6 +169,60 @@ export function withWorkspaceLock(cwd, task) {
     if (workspaceLocks.get(key) === tail) workspaceLocks.delete(key)
   })
   return run
+}
+
+export function termsLockFile(cwd) {
+  return `${termsFile(cwd)}.lock`
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/**
+ * 文件锁：O_EXCL 创建 `<terms.json>.lock`，完成（含抛错）后释放。
+ * 持锁者崩溃留下的锁在 LOCK_STALE_MS 后会被接管；等锁超过 LOCK_TIMEOUT_MS 则报 TERMS_LOCK_TIMEOUT。
+ * 可用环境变量 DSH_TERMS_LOCK_TIMEOUT_MS / DSH_TERMS_LOCK_STALE_MS 调整（测试或极慢磁盘）。
+ */
+async function withFileLock(cwd, task) {
+  const lockPath = termsLockFile(cwd)
+  await fs.mkdir(dirname(lockPath), { recursive: true })
+  const timeoutMs = Number(process.env.DSH_TERMS_LOCK_TIMEOUT_MS) > 0 ? Number(process.env.DSH_TERMS_LOCK_TIMEOUT_MS) : LOCK_TIMEOUT_MS
+  const staleMs = Number(process.env.DSH_TERMS_LOCK_STALE_MS) > 0 ? Number(process.env.DSH_TERMS_LOCK_STALE_MS) : LOCK_STALE_MS
+  const startedAt = Date.now()
+  let handle = null
+  for (;;) {
+    try {
+      handle = await fs.open(lockPath, 'wx')
+      await handle.writeFile(JSON.stringify({ pid: process.pid, at: new Date().toISOString(), token: randomUUID() }), 'utf8')
+      break
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error
+      const stat = await fs.stat(lockPath).catch(() => null)
+      if (stat && Date.now() - stat.mtimeMs > staleMs) {
+        // 持锁进程已异常退出或卡死：接管过期锁（失败说明已被别人处理，继续等待即可）。
+        await fs.unlink(lockPath).catch(() => {})
+        continue
+      }
+      if (Date.now() - startedAt >= timeoutMs) {
+        const timeout = new Error(`术语树正被另一个进程写入，等待锁超时：${lockPath}`)
+        timeout.code = 'TERMS_LOCK_TIMEOUT'
+        timeout.statusCode = 503
+        throw timeout
+      }
+      await sleep(15 + Math.floor(Math.random() * 25))
+    }
+  }
+  try {
+    return await task()
+  } finally {
+    try {
+      await handle.close()
+    } catch {
+      // ignore
+    }
+    await fs.unlink(lockPath).catch(() => {})
+  }
 }
 
 function sendJson(response, statusCode, payload) {

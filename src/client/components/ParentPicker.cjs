@@ -67,9 +67,9 @@ function ParentPicker(props) {
     return out
   }, [terms, collapsedIds])
 
-  const selectedTerm = value !== null && value !== '' ? terms.find((term) => term.id === value) : null
-  const empty = value === null || (value !== '' && !selectedTerm)
-  const label = empty ? t('collect.parentPlaceholder') : value === '' ? t('collect.root') : pathOf(terms, value).join(' › ') || selectedTerm.term
+  const selectedTerm = value ? terms.find((term) => term.id === value) : null
+  const empty = !selectedTerm
+  const label = empty ? t('collect.parentPlaceholder') : pathOf(terms, value).join(' › ') || selectedTerm.term
 
   const toggle = (id, event) => {
     if (event) {
@@ -92,13 +92,12 @@ function ParentPicker(props) {
     onChange(next)
     setOpen(false)
   }
-  const optionKeyDown = (event, select, isRoot) => {
+  const optionKeyDown = (event, id) => {
     const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' ']
     if (keys.includes(event.key)) {
       if (event.key === 'Enter' || event.key === ' ') {
-        if (!isRoot) return
         event.preventDefault()
-        pick('')
+        pick(id)
         return
       }
       event.preventDefault()
@@ -121,7 +120,6 @@ function ParentPicker(props) {
       return
     }
     if (event.key === 'Tab') setOpen(false)
-    void select
   }
 
   return h(
@@ -145,16 +143,6 @@ function ParentPicker(props) {
       ? h(
           'div',
           { ref: popupRef, role: 'listbox', 'aria-label': t('picker.listLabel'), className: 'dt-picker-popup', 'data-dsh-terms-picker-popup': 'true' },
-          h(
-            'div',
-            {
-              role: 'option', tabIndex: 0, 'aria-selected': value === '' ? 'true' : 'false', 'data-picker-option': 'root', className: 'dt-picker-opt',
-              onClick: () => pick(''), onKeyDown: (event) => optionKeyDown(event, t('collect.root'), true),
-            },
-            h('span', { className: 'dt-picker-caret is-leaf', 'aria-hidden': 'true' }),
-            h('span', { className: 'dt-picker-opt-text', style: { fontWeight: 620, display: 'inline-flex', alignItems: 'center', gap: '6px' } }, h(Icon, { name: 'tree', size: 13, strokeWidth: 1.8 }), t('collect.root')),
-            value === '' ? h(Icon, { name: 'check', size: 13, className: 'dt-picker-check' }) : null,
-          ),
           rows.map((row) => {
             const active = value === row.id
             const isCollapsed = collapsedIds.has(row.id)
@@ -163,7 +151,7 @@ function ParentPicker(props) {
               {
                 key: row.id, role: 'option', tabIndex: 0, 'aria-selected': active ? 'true' : 'false', 'data-picker-option': row.id, 'data-depth': row.depth,
                 title: pathOf(terms, row.id).join(' › '), className: 'dt-picker-opt', style: { paddingLeft: `${8 + row.depth * 16}px` },
-                onClick: () => pick(row.id), onKeyDown: (event) => optionKeyDown(event, row.term, false),
+                onClick: () => pick(row.id), onKeyDown: (event) => optionKeyDown(event, row.id),
               },
               row.hasChildren
                 ? h(

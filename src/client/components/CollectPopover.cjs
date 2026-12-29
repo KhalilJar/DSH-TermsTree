@@ -22,8 +22,10 @@ function CollectPopover(props) {
   if (!open) return null
   const staged = Array.isArray(doc && doc.staged) ? doc.staged : []
   const pending = doc && doc.pending
+  const terms = doc && Array.isArray(doc.terms) ? doc.terms : []
+  const treeEmpty = terms.length === 0
   const manual = parseTerms(text || '')
-  const cannotAdd = !!(doc && doc.busy) || parentId === null || (manual.length === 0 && staged.length === 0)
+  const cannotAdd = !!(doc && doc.busy) || (!treeEmpty && (parentId === null || parentId === '')) || (manual.length === 0 && staged.length === 0)
   return h(
     'div',
     {
@@ -63,13 +65,15 @@ function CollectPopover(props) {
             ),
           )
         : null,
-      h(
-        'div',
-        { className: 'dt-pop-field' },
-        h('label', { className: 'dt-pop-label', htmlFor: 'dsh-terms-parent-anchor' }, h(Icon, { name: 'tree', size: 12, strokeWidth: 1.8 }), t('collect.parent'), h('small', null, t('collect.parentHint'))),
-        h('div', { id: 'dsh-terms-parent-anchor' }, h(ParentPicker, { terms: doc.terms || [], value: parentId, onChange: onPickParent, t })),
-      ),
-      parentId === null
+      treeEmpty
+        ? h('div', { className: 'dt-pop-note', role: 'note', 'data-dsh-terms-first-root': 'true' }, h(Icon, { name: 'tree', size: 13, strokeWidth: 1.8 }), h('span', null, t('collect.firstRoot')))
+        : h(
+            'div',
+            { className: 'dt-pop-field' },
+            h('label', { className: 'dt-pop-label', htmlFor: 'dsh-terms-parent-anchor' }, h(Icon, { name: 'tree', size: 12, strokeWidth: 1.8 }), t('collect.parent'), h('small', null, t('collect.parentHint'))),
+            h('div', { id: 'dsh-terms-parent-anchor' }, h(ParentPicker, { terms, value: parentId, onChange: onPickParent, t })),
+          ),
+      !treeEmpty && parentId === null
         ? h('div', { className: 'dt-pop-note is-warn', role: 'note' }, h(Icon, { name: 'alert', size: 13 }), h('span', null, t('collect.pickParent')))
         : null,
       h(
